@@ -2,21 +2,25 @@
 
 A swarm of autonomous rescue units navigating a dynamic, flooding city district to extract stranded civilians before rising water cuts off access. Built with **PettingZoo ParallelEnv**, **Gymnasium**, **SuperSuit**, **Stable-Baselines3 (PPO)**, and an interactive **Pygame GUI renderer**.
 
+> **Course:** Reinforcement Learning — Complex Computing Problem (CCP), BS(AI) 5(A), Fall 2026  
+> **Institution:** Bahria University, Islamabad (Department of Computer Science)  
+> **Authors:** Abdur Rafay (`01-136242-004`) & Subhan Tanveer (`01-136242-041`)
+
 ![Swarm Rescue Demo](results/trained_episode.gif)
 
 ---
 
 ## Project Overview & Highlights
 
-- **Dynamic Environment (`env.py`):** 20×20 city district heightmap generated with multi-octave terrain synthesis (hills, valleys, natural drainage canal). Water level rises each step on a configurable schedule, turning cells below water level impassable.
+- **Dynamic Environment (`env.py`):** 20×20 city district heightmap generated with multi-octave terrain synthesis (hills, valleys, natural drainage canal). Water level rises each step on a configurable schedule, turning cells below water level impassable, with navigable dry-path BFS distance shaping.
 - **Swarm Units:** 3 independent rescue units (`agent_0`, `agent_1`, `agent_2`) with partial observability (9×9 local sensor window, sensor radius $R=4$), carry capacity of 2 victims, and a shared known-victim blackboard without direct agent-to-agent communication.
 - **Triage Civilian Dynamics:** 12 civilians placed per episode across two severity tiers:
   - **Critical Victims:** Pulsing red markers with 20-step countdown timers (+30 extraction reward, -20 expiration penalty).
   - **Stable Victims:** Steady gold markers (+10 extraction reward).
 - **Dynamic Extraction Points:** 3 fixed hubs (`Base Alpha`, `Base Bravo`, `Pier Charlie`). `Pier Charlie` sits at low elevation (`0.35`) and floods partway through the episode (step 86 at default rise rate), forcing dynamic rerouting.
 - **PPO Training (`train.py`):** Shared-policy PPO via SuperSuit vectorization, dual-branch CNN+MLP feature extractor (`FloodFeaturesExtractor`), and `VecNormalize` reward normalization with CSV and matplotlib reward/rescue curve logging.
-- **Interactive Pygame GUI (`render.py`):** Continuous blue-gradient water transitions, directional vessels with capacity indicators, pulsing critical timers, translucent radar rings, Fog of War overlay, live HUD telemetry, and GIF/MP4 recording.
-- **Ablation Suite (`evaluate.py`):** Empirical evaluation of team scalability (1 vs. 3 agents), observability (partial vs. full), and water rise rate (slow/medium/fast), exporting charts and markdown tables.
+- **Interactive Pygame GUI (`render.py`):** Continuous water depth gradients and animated shoreline foam, directional drones with rotor animations and capacity indicators, pulsing critical timers, translucent radar rings, Fog of War overlay, live HUD telemetry, and GIF/MP4 recording.
+- **Ablation & Baseline Suite (`evaluate.py`):** Empirical evaluation of team scalability (1 vs. 3 agents), observability (partial vs. full), water rise rate (slow/medium/fast), and PPO vs. Coordinated BFS Heuristic baseline, exporting charts and markdown tables.
 
 ---
 
@@ -31,7 +35,9 @@ A swarm of autonomous rescue units navigating a dynamic, flooding city district 
 ├── run.cmd                     # Windows one-click launcher & dependency verifier
 ├── requirements.txt            # Python dependencies
 ├── README.md                   # Documentation and usage guide
-├── ablation_report.md          # ~1-page academic report summarizing ablation findings
+├── ablation_report.md          # Markdown research summary of ablation findings
+├── Flood_Rescue_MARL_Report.pdf  # Formatted CCP academic report (PDF)
+├── Flood_Rescue_MARL_Report.docx # Editable CCP academic report (Word)
 ├── models/
 │   └── ppo_flood_rescue.zip    # Trained PPO policy checkpoint (250k timesteps)
 ├── assets/
@@ -134,8 +140,14 @@ python evaluate.py --episodes 20 --model models/ppo_flood_rescue.zip --out-dir r
 | **Medium** | 0.0035 | $3.10 \pm 2.02$ | 25.8% | 83.3% | 181.2 |
 | **Fast** | 0.0060 | $2.35 \pm 1.96$ | 19.6% | 86.7% | 112.2 |
 
-### 4. Parameter Sharing PPO vs. Independent PPO (IPPO)
+### 4. Baseline Comparison: Trained PPO vs. Coordinated BFS Heuristic
+| Policy | Total Rescued | Critical Saved (%) | Stable Saved (%) | Overall Rescue (%) | Avg Steps | Stranded (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Trained PPO Swarm** | $3.10 \pm 2.02$ | 21.2% | 28.1% | 25.8% | 181.2 | 83.3% |
+| **Coordinated BFS Heuristic** | $\mathbf{8.35 \pm 1.88}$ | $\mathbf{45.0\%}$ | $\mathbf{81.9\%}$ | $\mathbf{69.6\%}$ | 116.7 | 25.0% |
+
+### 5. Parameter Sharing PPO vs. Independent PPO (IPPO)
 - **Parameter Sharing (Implemented):** All homogeneous rescue units share one actor-critic policy via SuperSuit vectorization, boosting sample efficiency and stabilizing value learning (`explained_variance > 0.93`).
 - **Independent Learning (IPPO):** Separate policies per agent enable role specialization at the cost of $N\times$ sample complexity and non-stationary value targets as peer policies evolve.
 
-See [ablation_report.md](ablation_report.md) for the complete course-report write-up.
+See [Flood_Rescue_MARL_Report.pdf](Flood_Rescue_MARL_Report.pdf) and [ablation_report.md](ablation_report.md) for the complete course-report write-up.

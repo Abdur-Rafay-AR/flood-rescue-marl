@@ -23,3 +23,12 @@
 | Medium (0.0035) | 0.0035 | 3.10 ± 2.02 | 21.2% | 25.8% | 83.3% | 181.2 |
 | Fast (0.0060) | 0.006 | 2.35 ± 1.96 | 17.5% | 19.6% | 86.7% | 112.2 |
 
+
+---
+
+## Baseline Comparison: Trained PPO Swarm vs Coordinated BFS Heuristic
+| Policy | Total Rescued | Critical Saved (%) | Stable Saved (%) | Overall Rescue (%) | Avg Steps | Stranded (%) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Trained PPO Swarm | 3.10 ± 2.02 | 21.2% | 28.1% | 25.8% | 181.2 | 83.3% |
+| Coordinated BFS Heuristic | 8.35 ± 1.88 | 45.0% | 81.9% | 69.6% | 116.7 | 25.0% |
+

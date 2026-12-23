@@ -207,8 +207,8 @@ def plot_reward_curve(log_path: str, save_plot_path: str):
     ax1.plot(
         timesteps,
         mean_rewards,
-        color="#0284c7",
-        alpha=0.35,
+        color="#6B7280",
+        alpha=0.40,
         label="Mean Agent Return (Window 20)",
     )
 
@@ -218,31 +218,31 @@ def plot_reward_curve(log_path: str, save_plot_path: str):
         ax1.plot(
             timesteps,
             smooth_r,
-            color="#0369a1",
+            color="#1F2937",
             linewidth=2.3,
             label="Smoothed Return",
         )
 
     ax1.set_xlabel("Environment Timesteps", fontsize=11)
-    ax1.set_ylabel("Mean Episode Return", fontsize=11, color="#0369a1", fontweight="bold")
-    ax1.tick_params(axis="y", labelcolor="#0369a1")
+    ax1.set_ylabel("Mean Episode Return", fontsize=11, color="#1F2937", fontweight="bold")
+    ax1.tick_params(axis="y", labelcolor="#1F2937")
     ax1.grid(True, linestyle="--", alpha=0.55)
 
     ax2 = ax1.twinx()
     ax2.plot(
         timesteps,
         mean_rescued,
-        color="#10b981",
-        linewidth=2.0,
+        color="#2D6A4F",
+        linewidth=2.2,
         linestyle="-",
         label="Mean Team Rescued",
     )
-    ax2.set_ylabel("Victims Rescued per Episode", fontsize=11, color="#059669", fontweight="bold")
-    ax2.tick_params(axis="y", labelcolor="#059669")
+    ax2.set_ylabel("Victims Rescued per Episode", fontsize=11, color="#1B4332", fontweight="bold")
+    ax2.tick_params(axis="y", labelcolor="#1B4332")
 
     lines1, labels1 = ax1.get_legend_handles_labels()
     lines2, labels2 = ax2.get_legend_handles_labels()
-    ax1.legend(lines1 + lines2, labels1 + labels2, loc="upper left", frameon=True, facecolor="white", edgecolor="#cbd5e1")
+    ax1.legend(lines1 + lines2, labels1 + labels2, loc="upper left", frameon=True, facecolor="white", edgecolor="#D1D5DB")
 
     plt.title("PPO Multi-Agent Training Curve (Flood Rescue Swarm)", fontsize=13, fontweight="bold", pad=12)
     plt.tight_layout()
@@ -254,12 +254,12 @@ def plot_reward_curve(log_path: str, save_plot_path: str):
 
 
 def train(
-    total_timesteps: int = 250000,
+    total_timesteps: int = 400000,
     num_agents: int = 3,
     full_obs: bool = False,
     rise_rate: float = 0.0035,
     max_steps: int = 200,
-    num_vec_envs: int = 4,
+    num_vec_envs: int = 6,
     save_path: str = "models/ppo_flood_rescue.zip",
     log_path: str = "results/training_log.csv",
     plot_path: str = "results/training_reward_curve.png",
@@ -284,27 +284,28 @@ def train(
     )
     vec_env = VecNormalize(vec_env, norm_obs=False, norm_reward=True, clip_reward=10.0)
 
-    callback = EpisodeRewardLoggerCallback(check_freq=1000, log_path=log_path)
+    callback = EpisodeRewardLoggerCallback(check_freq=500, log_path=log_path)
 
     policy_kwargs = dict(
         features_extractor_class=FloodFeaturesExtractor,
         features_extractor_kwargs=dict(features_dim=192),
         net_arch=dict(pi=[128, 128], vf=[128, 128]),
     )
+    lr_schedule = lambda progress_remaining: 3e-4 * (0.25 + 0.75 * progress_remaining)
     model = PPO(
         policy="MlpPolicy",
         env=vec_env,
-        learning_rate=3e-4,
+        learning_rate=lr_schedule,
         n_steps=256,
         batch_size=256,
         n_epochs=8,
         gamma=0.99,
         gae_lambda=0.95,
         clip_range=0.2,
-        ent_coef=0.015,
+        ent_coef=0.012,
         policy_kwargs=policy_kwargs,
         verbose=1,
-        seed=None,
+        seed=seed,
     )
 
     model.learn(total_timesteps=total_timesteps, callback=callback)
@@ -318,11 +319,11 @@ def train(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Train PPO on Flood Rescue Swarm")
-    parser.add_argument("--timesteps", type=int, default=250000, help="Total environment timesteps")
+    parser.add_argument("--timesteps", type=int, default=400000, help="Total environment timesteps")
     parser.add_argument("--agents", type=int, default=3, help="Number of rescue agents")
     parser.add_argument("--full-obs", action="store_true", help="Use full observability")
     parser.add_argument("--rise-rate", type=float, default=0.0035, help="Water rise rate")
-    parser.add_argument("--num-vec-envs", type=int, default=4, help="Number of parallel environments")
+    parser.add_argument("--num-vec-envs", type=int, default=6, help="Number of parallel environments")
     parser.add_argument("--save-path", type=str, default="models/ppo_flood_rescue.zip")
     parser.add_argument("--log-path", type=str, default="results/training_log.csv")
     parser.add_argument("--plot-path", type=str, default="results/training_reward_curve.png")

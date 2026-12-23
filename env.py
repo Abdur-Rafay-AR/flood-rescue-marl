@@ -5,6 +5,7 @@ stranded civilians before rising water cuts off access.
 """
 
 from __future__ import annotations
+from collections import deque
 import math
 import numpy as np
 import gymnasium as gym
@@ -194,6 +195,9 @@ class FloodRescueEnv(ParallelEnv):
             agent: {tuple(self.agent_states[agent]["pos"])}
             for agent in self.possible_agents
         }
+        self._team_visited = {
+            tuple(self.agent_states[agent]["pos"]) for agent in self.possible_agents
+        }
 
         # Place victims (10-15 victims, e.g. self.num_victims)
         # Ratio: ~35% critical, 65% stable
@@ -306,29 +310,71 @@ class FloodRescueEnv(ParallelEnv):
                 )
         return newly_discovered
 
+    def _bfs_distance_grid(self, targets: list[tuple[int, int]]) -> np.ndarray | None:
+        """
+        Compute shortest dry-path distance from every passable cell to the nearest target
+        using multi-source BFS. Returns a (grid_size, grid_size) float32 array with inf
+        for unreachable cells, or None if targets is empty.
+        """
+        if not targets:
+            return None
+        dist = np.full((self.grid_size, self.grid_size), np.inf, dtype=np.float32)
+        queue = deque()
+        for tr, tc in targets:
+            if 0 <= tr < self.grid_size and 0 <= tc < self.grid_size and not self._is_flooded(tr, tc):
+                if dist[tr, tc] == np.inf:
+                    dist[tr, tc] = 0.0
+                    queue.append((tr, tc))
+        if not queue:
+            return None
+
+        while queue:
+            r, c = queue.popleft()
+            nd = dist[r, c] + 1.0
+            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nr, nc = r + dr, c + dc
+                if (
+                    0 <= nr < self.grid_size
+                    and 0 <= nc < self.grid_size
+                    and dist[nr, nc] == np.inf
+                    and not self._is_flooded(nr, nc)
+                ):
+                    dist[nr, nc] = nd
+                    queue.append((nr, nc))
+        return dist
+
     def _nearest_target_dist(
         self,
         r: int,
         c: int,
         carried_ids: list[int],
-        active_ext_positions: list[tuple[int, int]],
-        target_victims: list[tuple[int, int]],
+        ext_dist_grid: np.ndarray | None,
+        vic_dist_grid: np.ndarray | None,
+        explore_dist_grid: np.ndarray | None = None,
     ) -> float | None:
-        """Compute Manhattan distance to the current objective (extraction hub or victim)."""
+        """Look up shortest navigable dry-path distance to the current objective."""
         carrying_count = len(carried_ids)
         carrying_critical = any(
             self.victims[vid]["tier"] == "critical" for vid in carried_ids
         )
+        has_known_victims = vic_dist_grid is not None
+
         if carrying_count >= self.carry_capacity or (
-            carrying_count > 0 and (carrying_critical or not target_victims)
+            carrying_count > 0 and (carrying_critical or not has_known_victims)
         ):
-            if active_ext_positions:
-                return float(min(abs(r - er) + abs(c - ec) for er, ec in active_ext_positions))
+            if ext_dist_grid is not None and np.isfinite(ext_dist_grid[r, c]):
+                return float(ext_dist_grid[r, c])
             return None
-        if target_victims:
-            return float(min(abs(r - vr) + abs(c - vc) for vr, vc in target_victims))
-        if carrying_count > 0 and active_ext_positions:
-            return float(min(abs(r - er) + abs(c - ec) for er, ec in active_ext_positions))
+
+        if vic_dist_grid is not None and np.isfinite(vic_dist_grid[r, c]):
+            return float(vic_dist_grid[r, c])
+
+        if carrying_count > 0 and ext_dist_grid is not None and np.isfinite(ext_dist_grid[r, c]):
+            return float(ext_dist_grid[r, c])
+
+        if explore_dist_grid is not None and np.isfinite(explore_dist_grid[r, c]):
+            return float(explore_dist_grid[r, c])
+
         return None
 
     def step(
@@ -405,11 +451,21 @@ class FloodRescueEnv(ParallelEnv):
             and not self._is_flooded(k["pos"][0], k["pos"][1])
         ]
 
+        ext_dist_grid = self._bfs_distance_grid(active_ext_positions)
+        vic_dist_grid = self._bfs_distance_grid(known_unrescued_positions)
+        explore_targets = [
+            (gr, gc)
+            for gr in range(self.grid_size)
+            for gc in range(self.grid_size)
+            if (gr, gc) not in self._team_visited and not self._is_flooded(gr, gc)
+        ]
+        explore_dist_grid = self._bfs_distance_grid(explore_targets) if explore_targets else None
+
         # 3. Process agent actions
         for agent in self.agents:
             st = self.agent_states[agent]
-            # Time pressure penalty per spec (-5 per step)
-            rewards[agent] -= 5.0
+            # Balanced step time-pressure penalty (-1.0 per step)
+            rewards[agent] -= 1.0
 
             # Check if stranded
             if not st["stranded"] and self._check_stranded(agent):
@@ -428,9 +484,9 @@ class FloodRescueEnv(ParallelEnv):
                 self.ACTION_LEFT,
                 self.ACTION_RIGHT,
             ):
-                # Potential shaping is evaluated strictly against a consistent target for movement steps
+                # Potential shaping along exact navigable dry-path BFS distance
                 pre_dist = self._nearest_target_dist(
-                    r, c, st["carried"], active_ext_positions, known_unrescued_positions
+                    r, c, st["carried"], ext_dist_grid, vic_dist_grid, explore_dist_grid
                 )
 
                 if action == self.ACTION_UP:
@@ -452,16 +508,17 @@ class FloodRescueEnv(ParallelEnv):
                     and not self._is_flooded(nr, nc)
                 ):
                     st["pos"] = [nr, nc]
+                    self._team_visited.add((nr, nc))
                     if (nr, nc) not in self._visited_cells[agent]:
                         self._visited_cells[agent].add((nr, nc))
-                        if pre_dist is None:
-                            rewards[agent] += 0.8
+                        if vic_dist_grid is None:
+                            rewards[agent] += 0.5
                     # Small arrival cue when stepping onto an actionable cell
                     if len(st["carried"]) < self.carry_capacity and any(
                         not v["rescued"] and not v["lost"] and v["carried_by"] is None and tuple(v["pos"]) == (nr, nc)
                         for v in self.victims
                     ):
-                        rewards[agent] += 2.0
+                        rewards[agent] += 2.5
                     elif len(st["carried"]) > 0 and (nr, nc) in active_ext_positions:
                         rewards[agent] += 4.0
                 else:
@@ -469,7 +526,7 @@ class FloodRescueEnv(ParallelEnv):
 
                 post_r, post_c = st["pos"]
                 post_dist = self._nearest_target_dist(
-                    post_r, post_c, st["carried"], active_ext_positions, known_unrescued_positions
+                    post_r, post_c, st["carried"], ext_dist_grid, vic_dist_grid, explore_dist_grid
                 )
                 if pre_dist is not None and post_dist is not None:
                     rewards[agent] += (pre_dist - post_dist) * 2.0
@@ -545,7 +602,7 @@ class FloodRescueEnv(ParallelEnv):
             # Prevent early-termination reward hacking: stranding forfeits remaining time
             remaining_steps = max(0, self.max_steps - self.current_step)
             for a in self.agents:
-                rewards[a] -= 5.0 * remaining_steps
+                rewards[a] -= 1.0 * remaining_steps
         elif all_victims_done and self.stats["total_rescued"] > 0:
             # Mission completion bonus for clearing all victims before timeout
             for a in self.agents:
@@ -564,7 +621,7 @@ class FloodRescueEnv(ParallelEnv):
 
     def _get_obs(self, agent: str) -> np.ndarray:
         """
-        Build normalized observation vector (435 dims):
+        Build normalized observation vector (439 dims):
         1. 9x9 Local Sensor Window (5 channels: elevation, flooded, victim, extraction, other_agents)
         2. Global agent state scalars (pos, carry, water level, step, stranded, nearest extraction,
            carry breakdown, on_victim_flag, on_active_ext_flag)

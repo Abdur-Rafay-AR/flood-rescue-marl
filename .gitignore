@@ -5,3 +5,8 @@ __pycache__/
 .mpl_temp/
 .pytest_cache/
 Flood_Rescue_MARL_LMS.zip
+models/ppo_demo.zip
+results/demo_*
+*.tmp
+.DS_Store
+Thumbs.db

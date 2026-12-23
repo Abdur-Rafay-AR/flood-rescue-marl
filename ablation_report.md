@@ -1,6 +1,7 @@
 # Multi-Agent Reinforcement Learning in Dynamic Flood Evacuation: Ablation Analysis and Empirical Findings
 
 **Course Project Report Section / Research Summary**  
+**Authors:** Abdur Rafay (`01-136242-004`) & Subhan Tanveer (`01-136242-041`) — Bahria University, Islamabad  
 **Environment:** PettingZoo Parallel Multi-Agent Flood Rescue (`flood_rescue_v1`)  
 **Methodology:** Shared-Policy Multi-Agent Proximal Policy Optimization (PPO) via SuperSuit & Stable-Baselines3, Dual-Branch CNN+MLP Feature Extraction, and Reward Normalization.
 
@@ -58,6 +59,14 @@ All experiments below evaluate our **trained PPO policy** (`models/ppo_flood_res
 #### Key Takeaways:
 1. **Corridor Collapse & Stranding Surge:** Moving from Slow ($\Delta w=0.0020$) to Medium ($\Delta w=0.0035$) triples agent stranding (25.0% → 83.3%) as low-lying city blocks and Pier Charlie flood partway through the episode.
 2. **Time-Horizon Compression:** At the Fast rise rate ($\Delta w=0.0060$), inundation traps 86.7% of agents and cuts average episode survival down to 112.2 steps, dropping overall rescues from 30.4% to 19.6%.
+
+---
+
+### Baseline Comparison: Trained PPO Swarm vs. Coordinated BFS Heuristic
+| Policy | Total Rescued (Mean ± Std) | Critical Saved (%) | Stable Saved (%) | Overall Rescue (%) | Avg Steps | Stranded (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Trained PPO Swarm** | $3.10 \pm 2.02$ | 21.2% | 28.1% | 25.8% | 181.2 | 83.3% |
+| **Coordinated BFS Heuristic** | $\mathbf{8.35 \pm 1.88}$ | $\mathbf{45.0\%}$ | $\mathbf{81.9\%}$ | $\mathbf{69.6\%}$ | 116.7 | 25.0% |
 
 ---
 

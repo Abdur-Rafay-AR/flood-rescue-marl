@@ -252,10 +252,60 @@ def experiment_3_rise_rate(num_episodes: int = 20, model=None) -> list[dict]:
     return data
 
 
+def experiment_baseline_comparison(num_episodes: int = 20, model=None) -> list[dict]:
+    """Compare Trained PPO Swarm against the Coordinated BFS Heuristic Baseline."""
+    print("\n" + "=" * 60)
+    print("RUNNING BASELINE COMPARISON: PPO Swarm vs BFS Heuristic")
+    print("=" * 60)
+
+    res_ppo = run_eval_episodes(
+        num_episodes=num_episodes,
+        num_agents=3,
+        full_obs=False,
+        rise_rate=0.0035,
+        model=model,
+    )
+    res_heur = run_eval_episodes(
+        num_episodes=num_episodes,
+        num_agents=3,
+        full_obs=False,
+        rise_rate=0.0035,
+        model=None,
+    )
+
+    return [
+        {
+            "Policy": "Trained PPO Swarm",
+            "Total Rescued": f"{res_ppo['total_rescued_mean']:.2f} ± {res_ppo['total_rescued_std']:.2f}",
+            "Critical Saved (%)": f"{res_ppo['crit_survival_pct']:.1f}%",
+            "Stable Saved (%)": f"{res_ppo['stable_survival_pct']:.1f}%",
+            "Overall Rescue (%)": f"{res_ppo['overall_success_pct']:.1f}%",
+            "Avg Steps": f"{res_ppo['steps_mean']:.1f}",
+            "Stranded (%)": f"{res_ppo['stranded_pct']:.1f}%",
+        },
+        {
+            "Policy": "Coordinated BFS Heuristic",
+            "Total Rescued": f"{res_heur['total_rescued_mean']:.2f} ± {res_heur['total_rescued_std']:.2f}",
+            "Critical Saved (%)": f"{res_heur['crit_survival_pct']:.1f}%",
+            "Stable Saved (%)": f"{res_heur['stable_survival_pct']:.1f}%",
+            "Overall Rescue (%)": f"{res_heur['overall_success_pct']:.1f}%",
+            "Avg Steps": f"{res_heur['steps_mean']:.1f}",
+            "Stranded (%)": f"{res_heur['stranded_pct']:.1f}%",
+        },
+    ]
+
+
 def plot_ablations(rows1: list[dict], rows2: list[dict], rows3: list[dict], out_dir: str = "results"):
-    """Generate individual and master publication-grade charts."""
+    """Generate individual and master publication-grade charts (Forest Green & Charcoal palette, no blue)."""
     os.makedirs(out_dir, exist_ok=True)
     plt.style.use("seaborn-v0_8-whitegrid" if "seaborn-v0_8-whitegrid" in plt.style.available else "default")
+
+    GREEN_DARK = "#1B4332"
+    GREEN_MED = "#2D6A4F"
+    GREEN_SAGE = "#40916C"
+    AMBER = "#D97706"
+    CRIMSON = "#B91C1C"
+    CHARCOAL = "#4B5563"
 
     r1_rescued = [r["_raw_rescued"] for r in rows1]
     r1_crit = [r["_raw_crit_pct"] for r in rows1]
@@ -266,26 +316,34 @@ def plot_ablations(rows1: list[dict], rows2: list[dict], rows3: list[dict], out_
     r3_crit = [r["_raw_crit_pct"] for r in rows3]
     r3_stranded = [r["_raw_stranded_pct"] for r in rows3]
 
-    # Plot 1: Single vs 3-Agent Swarm
-    fig, ax = plt.subplots(figsize=(7, 4.5), dpi=200)
+    # Plot 1: Single vs 3-Agent Swarm (Dual Y-Axis so counts and % are cleanly scaled)
+    fig, ax1 = plt.subplots(figsize=(7.2, 4.5), dpi=200)
     x = np.arange(2)
     w = 0.35
-    bars1 = ax.bar(x - w / 2, r1_rescued, width=w, label="Total Rescued (Civilians)", color="#0284c7")
-    bars2 = ax.bar(x + w / 2, r1_crit, width=w, label="Critical Survival Rate (%)", color="#ef4444")
+    ax2 = ax1.twinx()
+    bars1 = ax1.bar(x - w / 2, r1_rescued, width=w, label="Total Rescued (Civilians)", color=GREEN_MED)
+    bars2 = ax2.bar(x + w / 2, r1_crit, width=w, label="Critical Survival Rate (%)", color=CRIMSON)
 
-    ax.set_xticks(x)
-    ax.set_xticklabels(["1-Agent (Solo)", "3-Agent Swarm"], fontsize=11, fontweight="bold")
-    ax.set_title("Ablation 1: Single Agent vs 3-Agent Team Scaling", fontsize=12, fontweight="bold", pad=10)
-    ax.set_ylabel("Performance Metric", fontsize=10)
-    ax.grid(axis="y", linestyle="--", alpha=0.6)
-    ax.legend(frameon=True, facecolor="white")
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(["1-Agent (Solo)", "3-Agent Swarm"], fontsize=11, fontweight="bold")
+    ax1.set_title("Ablation 1: Single Agent vs 3-Agent Team Scaling", fontsize=12, fontweight="bold", pad=10)
+    ax1.set_ylabel("Total Rescued Civilians", color=GREEN_DARK, fontsize=10, fontweight="bold")
+    ax2.set_ylabel("Critical Survival Rate (%)", color=CRIMSON, fontsize=10, fontweight="bold")
+    ax1.set_ylim(0, max(4.2, max(r1_rescued) * 1.25))
+    ax2.set_ylim(0, max(28.0, max(r1_crit) * 1.25))
+    ax1.grid(axis="y", linestyle="--", alpha=0.55)
+    ax2.grid(False)
+
+    h1, l1 = ax1.get_legend_handles_labels()
+    h2, l2 = ax2.get_legend_handles_labels()
+    ax1.legend(h1 + h2, l1 + l2, loc="upper left", frameon=True, facecolor="white", edgecolor="#D1D5DB")
 
     for b in bars1:
-        ax.annotate(f"{b.get_height():.1f}", (b.get_x() + b.get_width() / 2, b.get_height()),
-                    ha="center", va="bottom", fontsize=9, fontweight="bold")
+        ax1.annotate(f"{b.get_height():.2f}", (b.get_x() + b.get_width() / 2, b.get_height()),
+                     ha="center", va="bottom", fontsize=9, fontweight="bold", color=GREEN_DARK)
     for b in bars2:
-        ax.annotate(f"{b.get_height():.1f}%", (b.get_x() + b.get_width() / 2, b.get_height()),
-                    ha="center", va="bottom", fontsize=9, fontweight="bold")
+        ax2.annotate(f"{b.get_height():.1f}%", (b.get_x() + b.get_width() / 2, b.get_height()),
+                     ha="center", va="bottom", fontsize=9, fontweight="bold", color=CRIMSON)
 
     plt.tight_layout()
     p1 = os.path.join(out_dir, "ablation_1_agent_count.png")
@@ -294,27 +352,34 @@ def plot_ablations(rows1: list[dict], rows2: list[dict], rows3: list[dict], out_
     print(f"Saved plot: {p1}")
 
     # Plot 2: Observability (Full vs Partial)
-    fig, ax1 = plt.subplots(figsize=(7, 4.5), dpi=200)
+    fig, ax1 = plt.subplots(figsize=(7.2, 4.5), dpi=200)
     x = np.arange(2)
     w = 0.35
 
     ax2 = ax1.twinx()
-    bars1 = ax1.bar(x - w / 2, r2_rescued, width=w, label="Total Rescued", color="#10b981")
-    bars2 = ax2.bar(x + w / 2, r2_redundant, width=w, label="Redundant Encounters", color="#f59e0b")
+    bars1 = ax1.bar(x - w / 2, r2_rescued, width=w, label="Total Rescued", color=GREEN_SAGE)
+    bars2 = ax2.bar(x + w / 2, r2_redundant, width=w, label="Redundant Encounters", color=AMBER)
 
     ax1.set_xticks(x)
     ax1.set_xticklabels(["Partial Obs (Radius 4)", "Full Observability"], fontsize=11, fontweight="bold")
     ax1.set_title("Ablation 2: Partial vs Full Observability Coordination", fontsize=12, fontweight="bold", pad=10)
-    ax1.set_ylabel("Total Rescued Civilians", color="#10b981", fontsize=10, fontweight="bold")
-    ax2.set_ylabel("Redundant Target Visits", color="#f59e0b", fontsize=10, fontweight="bold")
+    ax1.set_ylabel("Total Rescued Civilians", color=GREEN_DARK, fontsize=10, fontweight="bold")
+    ax2.set_ylabel("Redundant Target Visits", color="#92400E", fontsize=10, fontweight="bold")
+    ax1.set_ylim(0, max(4.2, max(r2_rescued) * 1.25))
+    ax2.set_ylim(0, max(2.8, max(r2_redundant) * 1.30))
     ax1.grid(axis="y", linestyle="--", alpha=0.5)
+    ax2.grid(False)
+
+    h1, l1 = ax1.get_legend_handles_labels()
+    h2, l2 = ax2.get_legend_handles_labels()
+    ax1.legend(h1 + h2, l1 + l2, loc="upper right", frameon=True, facecolor="white", edgecolor="#D1D5DB")
 
     for b in bars1:
-        ax1.annotate(f"{b.get_height():.1f}", (b.get_x() + b.get_width() / 2, b.get_height()),
-                     ha="center", va="bottom", fontsize=9, fontweight="bold", color="#065f46")
+        ax1.annotate(f"{b.get_height():.2f}", (b.get_x() + b.get_width() / 2, b.get_height()),
+                     ha="center", va="bottom", fontsize=9, fontweight="bold", color=GREEN_DARK)
     for b in bars2:
         ax2.annotate(f"{b.get_height():.2f}", (b.get_x() + b.get_width() / 2, b.get_height()),
-                     ha="center", va="bottom", fontsize=9, fontweight="bold", color="#92400e")
+                     ha="center", va="bottom", fontsize=9, fontweight="bold", color="#92400E")
 
     plt.tight_layout()
     p2 = os.path.join(out_dir, "ablation_2_observability.png")
@@ -326,16 +391,17 @@ def plot_ablations(rows1: list[dict], rows2: list[dict], rows3: list[dict], out_
     fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=200)
     x = np.arange(len(rows3))
     w = 0.28
-    bars1 = ax.bar(x - w, r3_overall, width=w, label="Overall Rescue Rate (%)", color="#3b82f6")
-    bars2 = ax.bar(x, r3_crit, width=w, label="Critical Survival Rate (%)", color="#ec4899")
-    bars3 = ax.bar(x + w, r3_stranded, width=w, label="Agent Stranded Rate (%)", color="#64748b")
+    bars1 = ax.bar(x - w, r3_overall, width=w, label="Overall Rescue Rate (%)", color=GREEN_MED)
+    bars2 = ax.bar(x, r3_crit, width=w, label="Critical Survival Rate (%)", color=AMBER)
+    bars3 = ax.bar(x + w, r3_stranded, width=w, label="Agent Stranded Rate (%)", color=CHARCOAL)
 
     ax.set_xticks(x)
     ax.set_xticklabels(r3_labels, fontsize=10, fontweight="bold")
     ax.set_title("Ablation 3: Impact of Water Rise Rate (Urgency Tradeoff)", fontsize=12, fontweight="bold", pad=10)
-    ax.set_ylabel("Percentage (%)", fontsize=10)
+    ax.set_ylabel("Percentage (%)", fontsize=10, fontweight="bold")
+    ax.set_ylim(0, 105)
     ax.grid(axis="y", linestyle="--", alpha=0.6)
-    ax.legend(frameon=True, facecolor="white")
+    ax.legend(frameon=True, facecolor="white", edgecolor="#D1D5DB")
 
     for b in bars1:
         ax.annotate(f"{b.get_height():.0f}%", (b.get_x() + b.get_width() / 2, b.get_height()),
@@ -355,34 +421,53 @@ def plot_ablations(rows1: list[dict], rows2: list[dict], rows3: list[dict], out_
 
     # Master Unified 3-Panel Figure
     fig, axes = plt.subplots(1, 3, figsize=(18, 5.2), dpi=200)
+    plt.subplots_adjust(wspace=0.42)
 
-    axes[0].bar(np.arange(2) - 0.18, r1_rescued, width=0.35, label="Total Rescued", color="#0284c7")
-    axes[0].bar(np.arange(2) + 0.18, np.array(r1_crit) / 10.0, width=0.35, label="Crit Survival (/10)", color="#ef4444")
+    ax0_r = axes[0].twinx()
+    axes[0].bar(np.arange(2) - 0.18, r1_rescued, width=0.35, label="Total Rescued", color=GREEN_MED)
+    ax0_r.bar(np.arange(2) + 0.18, r1_crit, width=0.35, label="Crit Survival %", color=CRIMSON)
     axes[0].set_xticks(np.arange(2))
     axes[0].set_xticklabels(["1-Agent Solo", "3-Agent Swarm"], fontweight="bold")
+    axes[0].set_ylabel("Rescued Civilians", color=GREEN_DARK, fontweight="bold")
+    ax0_r.set_ylabel("Critical Saved %", color=CRIMSON, fontweight="bold")
+    axes[0].set_ylim(0, max(4.2, max(r1_rescued) * 1.25))
+    ax0_r.set_ylim(0, max(28.0, max(r1_crit) * 1.25))
     axes[0].set_title("(A) Swarm Scalability", fontsize=12, fontweight="bold")
     axes[0].grid(axis="y", linestyle="--", alpha=0.5)
-    axes[0].legend(frameon=True, facecolor="white")
+    ax0_r.grid(False)
+    h1, l1 = axes[0].get_legend_handles_labels()
+    h2, l2 = ax0_r.get_legend_handles_labels()
+    axes[0].legend(h1 + h2, l1 + l2, loc="upper left", frameon=True, facecolor="white")
 
-    axes[1].bar(np.arange(2) - 0.18, r2_rescued, width=0.35, label="Total Rescued", color="#10b981")
-    axes[1].bar(np.arange(2) + 0.18, r2_redundant, width=0.35, label="Redundant Visits", color="#f59e0b")
+    ax1_r = axes[1].twinx()
+    axes[1].bar(np.arange(2) - 0.18, r2_rescued, width=0.35, label="Total Rescued", color=GREEN_SAGE)
+    ax1_r.bar(np.arange(2) + 0.18, r2_redundant, width=0.35, label="Redundant Visits", color=AMBER)
     axes[1].set_xticks(np.arange(2))
     axes[1].set_xticklabels(["Partial Obs (R=4)", "Full Obs"], fontweight="bold")
+    axes[1].set_ylabel("Rescued Civilians", color=GREEN_DARK, fontweight="bold")
+    ax1_r.set_ylabel("Redundant Visits", color="#92400E", fontweight="bold")
+    axes[1].set_ylim(0, max(4.2, max(r2_rescued) * 1.25))
+    ax1_r.set_ylim(0, max(2.8, max(r2_redundant) * 1.30))
     axes[1].set_title("(B) Observability & Coordination", fontsize=12, fontweight="bold")
     axes[1].grid(axis="y", linestyle="--", alpha=0.5)
-    axes[1].legend(frameon=True, facecolor="white")
+    ax1_r.grid(False)
+    h1, l1 = axes[1].get_legend_handles_labels()
+    h2, l2 = ax1_r.get_legend_handles_labels()
+    axes[1].legend(h1 + h2, l1 + l2, loc="upper right", frameon=True, facecolor="white")
 
-    axes[2].bar(np.arange(3) - 0.22, r3_overall, width=0.22, label="Overall Rescue %", color="#3b82f6")
-    axes[2].bar(np.arange(3), r3_crit, width=0.22, label="Critical Saved %", color="#ec4899")
-    axes[2].bar(np.arange(3) + 0.22, r3_stranded, width=0.22, label="Stranded %", color="#64748b")
+    axes[2].bar(np.arange(3) - 0.22, r3_overall, width=0.22, label="Overall Rescue %", color=GREEN_MED)
+    axes[2].bar(np.arange(3), r3_crit, width=0.22, label="Critical Saved %", color=AMBER)
+    axes[2].bar(np.arange(3) + 0.22, r3_stranded, width=0.22, label="Stranded %", color=CHARCOAL)
     axes[2].set_xticks(np.arange(3))
     axes[2].set_xticklabels(["Slow", "Medium", "Fast"], fontweight="bold")
+    axes[2].set_ylabel("Percentage (%)", fontweight="bold")
+    axes[2].set_ylim(0, 105)
     axes[2].set_title("(C) Water Rise Rate Urgency", fontsize=12, fontweight="bold")
     axes[2].grid(axis="y", linestyle="--", alpha=0.5)
     axes[2].legend(frameon=True, facecolor="white")
 
     plt.suptitle("Flood Rescue Multi-Agent Ablation Analysis Suite", fontsize=15, fontweight="bold", y=1.02)
-    plt.tight_layout()
+    plt.tight_layout(w_pad=3.0)
     p_master = os.path.join(out_dir, "ablation_summary.png")
     plt.savefig(p_master, bbox_inches="tight")
     plt.close()
@@ -414,7 +499,13 @@ def print_console_table(rows: list[dict]) -> None:
         print("  ".join(str(r[c]).ljust(widths[c]) for c in cols))
 
 
-def save_markdown_tables(rows1: list[dict], rows2: list[dict], rows3: list[dict], out_path: str = "results/ablation_tables.md"):
+def save_markdown_tables(
+    rows1: list[dict],
+    rows2: list[dict],
+    rows3: list[dict],
+    rows_base: list[dict] | None = None,
+    out_path: str = "results/ablation_tables.md",
+):
     """Export clean GitHub-flavored markdown tables for academic report pasting."""
     content = [
         "# Multi-Agent Flood Rescue: Ablation Study Results\n",
@@ -428,6 +519,13 @@ def save_markdown_tables(rows1: list[dict], rows2: list[dict], rows3: list[dict]
         rows_to_markdown(rows3),
         "\n",
     ]
+    if rows_base:
+        content.extend([
+            "---\n",
+            "## Baseline Comparison: Trained PPO Swarm vs Coordinated BFS Heuristic",
+            rows_to_markdown(rows_base),
+            "\n",
+        ])
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(content))
@@ -459,8 +557,13 @@ def run_all_ablations(num_episodes: int = 20, model_path: str | None = None, out
     print("\n--- Ablation 3 Summary ---")
     print_console_table(rows3)
 
+    rows_base = experiment_baseline_comparison(num_episodes=num_episodes, model=model) if model is not None else None
+    if rows_base:
+        print("\n--- Baseline Comparison Summary ---")
+        print_console_table(rows_base)
+
     plot_ablations(rows1, rows2, rows3, out_dir=out_dir)
-    save_markdown_tables(rows1, rows2, rows3, out_path=os.path.join(out_dir, "ablation_tables.md"))
+    save_markdown_tables(rows1, rows2, rows3, rows_base=rows_base, out_path=os.path.join(out_dir, "ablation_tables.md"))
 
     print("\n" + "=" * 65)
     print("ABLATION STUDY COMPLETED SUCCESSFULLY!")
